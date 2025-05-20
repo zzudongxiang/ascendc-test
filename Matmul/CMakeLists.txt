@@ -2,12 +2,12 @@ cmake_minimum_required(VERSION 3.16)
 project(Ascend_c)
 
 set(RUN_MODE "npu" CACHE STRING "cpu/sim/npu")
-set(SOC_VERSION "Ascend310P3" CACHE STRING "system on chip type")
+set(SOC_VERSION "Ascend910B1" CACHE STRING "system on chip type")
 set(ASCEND_CANN_PACKAGE_PATH "/usr/local/Ascend/ascend-toolkit/latest"
     CACHE STRING "ASCEND CANN package installation directory"
 )
 if(NOT CMAKE_BUILD_TYPE)
-    set(CMAKE_BUILD_TYPE "Debug" CACHE STRING "Build type Release/Debug (default Debug)" FORCE)
+    set(CMAKE_BUILD_TYPE "Release" CACHE STRING "Build type Release/Debug (default Debug)" FORCE)
 endif()
 if(CMAKE_INSTALL_PREFIX STREQUAL /usr/local)
     set(CMAKE_INSTALL_PREFIX "${CMAKE_CURRENT_LIST_DIR}/out" CACHE STRING "path for install()" FORCE)
@@ -15,19 +15,31 @@ endif()
 
 # ${KERNEL_FILES} are used to compile library, push files written by ascendc in ${KERNEL_FILES}.
 # ref to cmake/npu.cmake ascendc_library, cmake/cpu.cmake add_library
-file(GLOB KERNEL_FILES ${CMAKE_CURRENT_SOURCE_DIR}/mmad_custom.cpp)
+file(GLOB KERNEL_FILES ${CMAKE_CURRENT_SOURCE_DIR}/matmul_kernel.cc)
 set(CUSTOM_ASCEND310P_LIST "Ascend310P1" "Ascend310P3")
 
-if("${RUN_MODE}" STREQUAL "cpu")
-    include(cmake/cpu_lib.cmake)
-elseif("${RUN_MODE}" STREQUAL "sim" OR "${RUN_MODE}" STREQUAL "npu")
-    include(cmake/npu_lib.cmake)
+if("${RUN_MODE}" STREQUAL "sim" OR "${RUN_MODE}" STREQUAL "npu")
+    if(EXISTS ${ASCEND_CANN_PACKAGE_PATH}/compiler/tikcpp/ascendc_kernel_cmake)
+        set(ASCENDC_CMAKE_DIR ${ASCEND_CANN_PACKAGE_PATH}/compiler/tikcpp/ascendc_kernel_cmake)
+    elseif(EXISTS ${ASCEND_CANN_PACKAGE_PATH}/tools/tikcpp/ascendc_kernel_cmake)
+        set(ASCENDC_CMAKE_DIR ${ASCEND_CANN_PACKAGE_PATH}/tools/tikcpp/ascendc_kernel_cmake)
+    else()
+        message(FATAL_ERROR "ascendc_kernel_cmake does not exist, please check whether the cann package is installed")
+    endif()
+    include(${ASCENDC_CMAKE_DIR}/ascendc.cmake)
+
+    # ascendc_library use to add kernel file to generate ascendc library
+    ascendc_library(ascendc_kernels_${RUN_MODE} SHARED ${KERNEL_FILES})
+
+    ascendc_compile_definitions(ascendc_kernels_${RUN_MODE} PRIVATE
+        $<$<BOOL:$<IN_LIST:${SOC_VERSION},${CUSTOM_ASCEND310P_LIST}>>:CUSTOM_ASCEND310P>
+    )
 else()
     message("invalid RUN_MODE: ${RUN_MODE}")
 endif()
 
 add_executable(ascendc_kernels_bbit
-    ${CMAKE_CURRENT_SOURCE_DIR}/main.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/main.cc
 )
 
 target_compile_options(ascendc_kernels_bbit PRIVATE

@@ -1,48 +1,17 @@
-/**
- * @file main.cpp
- *
- * Copyright (C) 2023-2024. Huawei Technologies Co., Ltd. All rights reserved.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
- */
-#include "data_utils.h"
-#ifndef ASCENDC_CPU_DEBUG
 #include "acl/acl.h"
-#include "aclrtlaunch_mmad_custom.h"
-#else
-#include "tikicpulib.h"
-extern "C" void mmad_custom(uint8_t *a, uint8_t *b, uint8_t *c);
-#endif
+#include "data_utils.h"
+#include "aclrtlaunch_matmul_kernel.h"
 
 int32_t main(int32_t argc, char *argv[])
 {
-    uint32_t M = 512;
-    uint32_t N = 1024;
-    uint32_t K = 512;
+    uint32_t M = 32;
+    uint32_t N = 32;
+    uint32_t K = 32;
     size_t aFileSize = M * K * sizeof(int16_t); // uint16_t represent half
     size_t bFileSize = K * N * sizeof(int16_t); // uint16_t represent half
     size_t cFileSize = M * N * sizeof(float);
     uint32_t blockDim = 1;
 
-#ifdef ASCENDC_CPU_DEBUG
-    AscendC::SetKernelMode(KernelMode::AIC_MODE);
-    uint8_t *a = (uint8_t *)AscendC::GmAlloc(aFileSize);
-    uint8_t *b = (uint8_t *)AscendC::GmAlloc(bFileSize);
-    uint8_t *c = (uint8_t *)AscendC::GmAlloc(cFileSize);
-
-    ReadFile("./input/x1_gm.bin", aFileSize, a, aFileSize);
-    ReadFile("./input/x2_gm.bin", bFileSize, b, bFileSize);
-
-    ICPU_RUN_KF(mmad_custom, blockDim, a, b, c);
-
-    WriteFile("./output/output.bin", c, cFileSize);
-
-    AscendC::GmFree((void *)a);
-    AscendC::GmFree((void *)b);
-    AscendC::GmFree((void *)c);
-#else
     CHECK_ACL(aclInit(nullptr));
     int32_t deviceId = 0;
     int32_t deviceId_remote = 1;
@@ -80,12 +49,12 @@ int32_t main(int32_t argc, char *argv[])
     aclrtCreateEvent(&stopEvent);
 
     aclrtRecordEvent(startEvent, stream);
-    ACLRT_LAUNCH_KERNEL(mmad_custom)(blockDim, stream, aDevice, bDevice, cDevice);
+    ACLRT_LAUNCH_KERNEL(matmul_kernel)(blockDim, stream, aDevice, bDevice, cDevice);
     aclrtRecordEvent(stopEvent, stream);
     CHECK_ACL(aclrtSynchronizeStream(stream));
     float elapsedTime;
     aclrtEventElapsedTime(&elapsedTime, startEvent, stopEvent);
-    printf("mmad_custom time: %f ms\n", elapsedTime);
+    printf("matmul_kernel time: %f ms\n", elapsedTime);
 
     CHECK_ACL(aclrtMemcpy(cHost, cFileSize, cDevice, cFileSize, ACL_MEMCPY_DEVICE_TO_HOST));
     WriteFile("./output/output.bin", cHost, cFileSize);
@@ -100,6 +69,6 @@ int32_t main(int32_t argc, char *argv[])
     CHECK_ACL(aclrtDestroyStream(stream));
     CHECK_ACL(aclrtResetDevice(deviceId));
     CHECK_ACL(aclFinalize());
-#endif
+
     return 0;
 }

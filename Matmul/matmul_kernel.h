@@ -1,23 +1,14 @@
-/**
- * @file mmad_custom_cube_only.h
- *
- * Copyright (C) 2023-2024. Huawei Technologies Co., Ltd. All rights reserved.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
- */
-#ifndef MMAD_CUSTOM_CUBE_ONLY_H
-#define MMAD_CUSTOM_CUBE_ONLY_H
+#pragma once
+
 #include "kernel_operator.h"
 
 // half type, cube block: [16, 16]
 constexpr uint32_t CUBE_BLOCK = 16;
 constexpr uint32_t CUBE_BLOCK_SIZE = 16 * 16;
 
-class KernelMmad {
+class MatmulKernel {
 public:
-    __aicore__ inline KernelMmad()
+    __aicore__ inline MatmulKernel()
     {
         aSize = m * k;
         bSize = k * n;
@@ -163,8 +154,6 @@ private:
     AscendC::GlobalTensor<half> aGM;
     AscendC::GlobalTensor<half> bGM;
     AscendC::GlobalTensor<float> cGM;
-    uint16_t m = 512, k = 512, n = 1024;
+    uint16_t m = 32, k = 32, n = 32;
     uint16_t aSize, bSize, cSize;
 };
-
-#endif // MMAD_CUSTOM_CUBE_ONLY_H
