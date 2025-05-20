@@ -2,9 +2,7 @@
 
 ## samples
 
-- 调用mm模块实现矩阵乘法：[MatmulInvocationNeo](./MatmulInvocationNeo/)
-
-- 自定义的矩阵乘法：[MmadInvocation](./MmadInvocation/)
+- 矩阵乘法算子：[Matmul](./Matmul/)
 
 ## Memory
 

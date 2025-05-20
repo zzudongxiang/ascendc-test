@@ -12,6 +12,10 @@ LONG=run-mode:,soc-version:,install-path:,build-type:,install-prefix:,
 OPTS=$(getopt -a --options $SHORT --longoptions $LONG -- "$@")
 eval set -- "$OPTS"
 
+# 添加默认值
+RUN_MODE="npu"
+SOC_VERSION="Ascend910B1"
+
 while :; do
     case "$1" in
     -r | --run-mode)
@@ -98,24 +102,4 @@ cmake -B build \
 cmake --build build -j
 cmake --install build
 
-rm -f ascendc_kernels_bbit
-cp ./out/bin/ascendc_kernels_bbit ./
-rm -rf input output
-mkdir -p input output
-python3 scripts/gen_data.py
-(
-    export LD_LIBRARY_PATH=$(pwd)/out/lib:$(pwd)/out/lib64:${_ASCEND_INSTALL_PATH}/lib64:$LD_LIBRARY_PATH
-    if [[ "$RUN_WITH_TOOLCHAIN" -eq 1 ]]; then
-        if [ "${RUN_MODE}" = "npu" ]; then
-            msprof op --application=./ascendc_kernels_bbit
-        elif [ "${RUN_MODE}" = "sim" ]; then
-            msprof op simulator --application=./ascendc_kernels_bbit
-        elif [ "${RUN_MODE}" = "cpu" ]; then
-            ./ascendc_kernels_bbit
-        fi
-    else
-        ./ascendc_kernels_bbit
-    fi
-)
-md5sum output/*.bin
-python3 scripts/verify_result.py output/output.bin output/golden.bin
+bash $CURRENT_DIR/run.sh
