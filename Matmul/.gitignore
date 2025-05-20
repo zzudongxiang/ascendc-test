@@ -2,5 +2,6 @@ build/
 input/
 output/
 out/
+log/
 
 ascendc_kernels_bbit
