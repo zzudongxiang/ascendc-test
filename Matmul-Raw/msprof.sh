@@ -1,7 +1,7 @@
 set -e
 export LD_LIBRARY_PATH=$(pwd)/out/lib:$(pwd)/out/lib64:${_ASCEND_INSTALL_PATH}/lib64:$LD_LIBRARY_PATH
 
-# msprof op --application="./ascendc_kernels_bbit"
+# msprof op --application="./ascendc_kernels_bbit" --output="log"
 
 msprof --application="./ascendc_kernels_bbit" \
        --output="log" \

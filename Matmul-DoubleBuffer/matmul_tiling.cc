@@ -40,7 +40,7 @@ void GenerateTiling(char const *socVersion, uint8_t *tilingBuf) {
     auto ascendcPlatform = platform_ascendc::PlatformAscendCManager::GetInstance(socVersion);
     MultiCoreMatmulTiling tilingApi(*ascendcPlatform);
 
-    tilingApi.SetDim(ascendcPlatform->GetCoreNumAiv());  // Set the number of cores that participate in multi-core computaion is 48.
+    tilingApi.SetDim(ascendcPlatform->GetCoreNumAiv()); // Set the number of cores that participate in multi-core computaion is 48.
     tilingApi.SetAType(leftPosition, leftFormat, leftDtype, isTransA);
     tilingApi.SetBType(rightPosition, rightFormat, rightDtype, isTransB);
     tilingApi.SetCType(resultPosition, resultFormat, resultDtype);
@@ -48,12 +48,12 @@ void GenerateTiling(char const *socVersion, uint8_t *tilingBuf) {
     tilingApi.SetOrgShape(MAT_M, MAT_N, MAT_K);
     tilingApi.SetShape(MAT_M, MAT_N, MAT_K);
     if (ascendcPlatform->GetSocVersion() == platform_ascendc::SocVersion::ASCEND310P) {
-        tilingApi.SetSingleShape(singleCoreM, singleCoreN, -1);  // Set the fixed singleCoreM=512, singleCoreN=512.
+        tilingApi.SetSingleShape(singleCoreM, singleCoreN, -1); // Set the fixed singleCoreM=512, singleCoreN=512.
     }
     tilingApi.SetBias(isBias);
     tilingApi.SetBufferSpace(-1, -1, -1);
 
-    int64_t res = tilingApi.GetTiling(tilingData);  // Get matmul tiling data.
+    int64_t res = tilingApi.GetTiling(tilingData); // Get matmul tiling data.
     if (res == -1) {
         std::cout << "gen tiling failed" << std::endl;
     }
