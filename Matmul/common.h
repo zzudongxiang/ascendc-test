@@ -14,5 +14,5 @@
 #define REMOTE_DEV 1
 #define BLOCK_DIM 25
 
-#define WARMUP_ITER 0
-#define TEST_ITER 1
+#define WARMUP_ITER 20
+#define TEST_ITER 500

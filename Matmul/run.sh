@@ -22,4 +22,5 @@ while true; do
         break
     fi
     python3 scripts/verify_result.py output/test/output_$iter.bin output/test/golden_$iter.bin
+    iter=$((iter + 1))
 done

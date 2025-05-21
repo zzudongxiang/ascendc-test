@@ -17,9 +17,6 @@ int32_t run_iter(float *execTime, void *stream, uint32_t iter, bool isWarmup) {
         snprintf(bFilePath, sizeof(bFilePath), "./input/test/x2_gm_%d.bin", iter);
         snprintf(cFilePath, sizeof(cFilePath), "./output/test/output_%d.bin", iter);
     }
-    printf("aFilePath: %s\n", aFilePath);
-    printf("bFilePath: %s\n", bFilePath);
-    printf("cFilePath: %s\n", cFilePath);
 
     // 获取文件大小
     size_t aFileSize = MAT_M * MAT_K * sizeof(int16_t);  // uint16_t represent half
@@ -42,7 +39,7 @@ int32_t run_iter(float *execTime, void *stream, uint32_t iter, bool isWarmup) {
     CHECK_ACL(aclrtSetDevice(REMOTE_DEV));
     CHECK_ACL(aclrtMallocHost((void **)(&bHost), bFileSize));
     CHECK_ACL(aclrtMalloc((void **)&bDevice, bFileSize, ACL_MEM_MALLOC_HUGE_FIRST));
-    ReadFile("./input/x2_gm_0.bin", bFileSize, bHost, bFileSize);
+    ReadFile(bFilePath, bFileSize, bHost, bFileSize);
     CHECK_ACL(aclrtMemcpy(bDevice, bFileSize, bHost, bFileSize, ACL_MEMCPY_HOST_TO_DEVICE));
     CHECK_ACL(aclrtSetDevice(LOCAL_DEV));
 
