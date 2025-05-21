@@ -13,6 +13,7 @@ rm -rf input output
 mkdir -p input output
 python3 scripts/gen_data.py
 
+mkdir -p log
 export LD_LIBRARY_PATH=$(pwd)/out/lib:$(pwd)/out/lib64:${_ASCEND_INSTALL_PATH}/lib64:$LD_LIBRARY_PATH
 ./ascendc_kernels_bbit | tee log/ascendc_kernels_bbit.log
 
