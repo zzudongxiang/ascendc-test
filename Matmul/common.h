@@ -17,20 +17,29 @@
 #define MAT_N 1024UL
 #define MAT_K 1024UL
 
-// 0：KEPP_DTYPE，保持输入的数据类型进行计算；1：ALLOW_FP32_DOWN_PRECISION，允许转换输入数据类型降低精度计算。
-#define CUBE_MATH_TYPE (int8_t )1
-
+// 计算所在的设备号和显存所在的设备号
 #define LOCAL_DEV 0
 #define REMOTE_DEV 1
 
-#define LOCAL_DEV_BIG_MATMUL_THRESHOLD 8 * KB
-#define REMOTE_DEV_BIG_MATMUL_THRESHOLD 16 * KB
+// 0：KEPP_DTYPE，保持输入的数据类型进行计算；1：ALLOW_FP32_DOWN_PRECISION，允许转换输入数据类型降低精度计算。
+#define CUBE_MATH_TYPE (int8_t )1
 
+// 清除L2 Cahce的参数，需要确保DATA_COPY_SIZE*DATA_COPY_REPEAT_COUNT大于192MB
+#define BLOCK_DIM 16
+#define DATA_COPY_SIZE 32 * KB
+#define DATA_COPY_REPEAT_COUNT 8 * KB
+
+// 大矩阵的阈值，大矩阵不适合循环太多次数
+#define LOCAL_DEV_BIG_MATMUL_THRESHOLD 8 * KB
+#define REMOTE_DEV_BIG_MATMUL_THRESHOLD 4 * KB
+
+// 大矩阵的循环次数
 #define WARMUP_ITER_BIG_MATMUL 3
 #define TEST_ITER_BIG_MATMUL 5
 
-#define WARMUP_ITER_SMALL_MATMUL 20
-#define TEST_ITER_SMALL_MATMUL 5000
+// 小矩阵的循环次数
+#define WARMUP_ITER_SMALL_MATMUL 5
+#define TEST_ITER_SMALL_MATMUL 20
 
 
 

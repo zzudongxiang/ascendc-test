@@ -5,6 +5,8 @@
 #include "acl/acl.h"
 #include "aclnnop/aclnn_matmul.h"
 
+extern void data_copy_kernel_do(uint32_t blockDim, void* stream, void* hbmAddr, uint32_t dataSize);
+
 int64_t GetShapeSize(std::vector<int64_t> const& shape) {
     int64_t shapeSize = 1;
     for (auto i : shape) {
@@ -32,6 +34,11 @@ int CreateAclTensor(std::vector<T> const& hostData, std::vector<int64_t> const& 
     return 0;
 }
 
+int clear_l2_cache(void* stream, void* hbmAddr, uint32_t dataSize) {
+    data_copy_kernel_do(BLOCK_DIM, stream, hbmAddr, dataSize);
+    return 0;
+}
+
 int main() {
     // 初始化环境
     aclrtStream stream;
@@ -43,6 +50,7 @@ int main() {
     aclTensor* out;
     aclTensor* self;
     aclTensor* mat2;
+    void* l2_cache_addr;
     void* outDeviceAddr;
     void* selfDeviceAddr;
     void* mat2DeviceAddr;
@@ -55,6 +63,7 @@ int main() {
     ACLRT(CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out));
     ACLRT(CreateAclTensor(selfHostData, selfShape, &selfDeviceAddr, aclDataType::ACL_FLOAT, &self));
     ACLRT(CreateAclTensor(mat2HostData, mat2Shape, &mat2DeviceAddr, aclDataType::ACL_FLOAT, &mat2));
+    ACLRT(aclrtMalloc(&l2_cache_addr, DATA_COPY_SIZE * DATA_COPY_REPEAT_COUNT, ACL_MEM_MALLOC_HUGE_FIRST));
 
     // 获取workspace大小
     void* workspaceAddr;
@@ -68,9 +77,9 @@ int main() {
 
     // 判断是否为大矩阵，确定循环次数
     bool is_local_dev = LOCAL_DEV == REMOTE_DEV;
-    bool is_big_matmul = MAT_M >= (is_local_dev ? LOCAL_DEV_BIG_MATMUL_THRESHOLD : REMOTE_DEV_BIG_MATMUL_THRESHOLD) ||
-                         MAT_K >= (is_local_dev ? LOCAL_DEV_BIG_MATMUL_THRESHOLD : REMOTE_DEV_BIG_MATMUL_THRESHOLD) ||
-                         MAT_N >= (is_local_dev ? LOCAL_DEV_BIG_MATMUL_THRESHOLD : REMOTE_DEV_BIG_MATMUL_THRESHOLD);
+    bool is_big_matmul = MAT_M >= (is_local_dev ? LOCAL_DEV_BIG_MATMUL_THRESHOLD : REMOTE_DEV_BIG_MATMUL_THRESHOLD)
+                         || MAT_K >= (is_local_dev ? LOCAL_DEV_BIG_MATMUL_THRESHOLD : REMOTE_DEV_BIG_MATMUL_THRESHOLD)
+                         || MAT_N >= (is_local_dev ? LOCAL_DEV_BIG_MATMUL_THRESHOLD : REMOTE_DEV_BIG_MATMUL_THRESHOLD);
     int warmup_iter = is_big_matmul ? WARMUP_ITER_BIG_MATMUL : WARMUP_ITER_SMALL_MATMUL;
     int test_iter = is_big_matmul ? TEST_ITER_BIG_MATMUL : TEST_ITER_SMALL_MATMUL;
 
@@ -82,6 +91,10 @@ int main() {
         ACLRT(aclrtCreateEvent(&startEvents[i]));
     }
 
+    std::cout << "local device: " << LOCAL_DEV << ", remote device: " << REMOTE_DEV
+              << ", is_big_matmul: " << is_big_matmul << ", warmup_iter: " << warmup_iter
+              << ", test_iter: " << test_iter << std::endl;
+
     // 预热
     for (int i = 0; i < warmup_iter; i++) {
         ACLRT(aclnnMatmulGetWorkspaceSize(self, mat2, out, CUBE_MATH_TYPE, &workspaceSize, &executor));
@@ -91,6 +104,7 @@ int main() {
     // 测试
     for (int i = 0; i < test_iter; i++) {
         ACLRT(aclnnMatmulGetWorkspaceSize(self, mat2, out, CUBE_MATH_TYPE, &workspaceSize, &executor));
+        clear_l2_cache(stream, l2_cache_addr, DATA_COPY_SIZE);
         ACLRT(aclrtRecordEvent(startEvents[i], stream));
         ACLRT(aclnnMatmul(workspaceAddr, workspaceSize, executor, stream));
         ACLRT(aclrtRecordEvent(stopEvents[i], stream));
@@ -105,7 +119,7 @@ int main() {
         totalTime += time;
     }
     float flops = MAT_M * MAT_K * MAT_N * 2 * 1e-12;  // TFLOPS
-    float time_s = totalTime * 1e-3 / test_iter;           // s
+    float time_s = totalTime * 1e-3 / test_iter;      // s
 
     // 打印结果
     // auto size = GetShapeSize(outShape);
@@ -115,13 +129,13 @@ int main() {
     // for (int64_t i = 0; i < std::min(size, 100L); i++) {
     //     std::cout << "result[" << i << "] is: " << resultData[i] << std::endl;
     // }
-    if (is_big_matmul) std::cout << "*** BIG MATMUL ***" << std::endl;
     std::cout << "Matmul time: " << time_s * 1e6 << " us (" << flops / time_s << " TFLOPS)" << std::endl;
 
     // 释放资源
     aclDestroyTensor(out);
     aclDestroyTensor(self);
     aclDestroyTensor(mat2);
+    aclrtFree(l2_cache_addr);
     aclrtFree(workspaceAddr);
     aclrtFree(outDeviceAddr);
     aclrtFree(selfDeviceAddr);
