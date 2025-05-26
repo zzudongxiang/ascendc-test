@@ -1,24 +1,9 @@
-#include <iostream>
+#include <cmath>
 #include <vector>
+#include <iostream>
+#include "common.h"
 #include "acl/acl.h"
 #include "aclnnop/aclnn_matmul.h"
-
-#define MAT_M 4096UL
-#define MAT_K 4096UL
-#define MAT_N 4096UL
-#define TEST_ITER 50000UL
-
-#define CHECK_RET(cond, return_expr) \
-    do {                             \
-        if (!(cond)) {               \
-            return_expr;             \
-        }                            \
-    } while (0)
-
-#define LOG_PRINT(message, ...)         \
-    do {                                \
-        printf(message, ##__VA_ARGS__); \
-    } while (0)
 
 int64_t GetShapeSize(std::vector<int64_t> const& shape) {
     int64_t shapeSize = 1;
@@ -28,131 +13,122 @@ int64_t GetShapeSize(std::vector<int64_t> const& shape) {
     return shapeSize;
 }
 
-int Init(int32_t deviceId, aclrtStream* stream) {
-    // 固定写法，AscendCL初始化
-    auto ret = aclInit(nullptr);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclInit failed. ERROR: %d\n", ret); return ret);
-    ret = aclrtSetDevice(deviceId);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSetDevice failed. ERROR: %d\n", ret); return ret);
-    ret = aclrtCreateStream(stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", ret); return ret);
-    return 0;
-}
-
 template <typename T>
 int CreateAclTensor(std::vector<T> const& hostData, std::vector<int64_t> const& shape, void** deviceAddr,
                     aclDataType dataType, aclTensor** tensor) {
+    ACLRT(aclrtSetDevice(REMOTE_DEV));
     auto size = GetShapeSize(shape) * sizeof(T);
-    // 调用aclrtMalloc申请device侧内存
-    auto ret = aclrtMalloc(deviceAddr, size, ACL_MEM_MALLOC_HUGE_FIRST);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMalloc failed. ERROR: %d\n", ret); return ret);
-    // 调用aclrtMemcpy将host侧数据拷贝到device侧内存上
-    ret = aclrtMemcpy(*deviceAddr, size, hostData.data(), size, ACL_MEMCPY_HOST_TO_DEVICE);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMemcpy failed. ERROR: %d\n", ret); return ret);
+    ACLRT(aclrtMalloc(deviceAddr, size, ACL_MEM_MALLOC_HUGE_FIRST));
+    ACLRT(aclrtMemcpy(*deviceAddr, size, hostData.data(), size, ACL_MEMCPY_HOST_TO_DEVICE));
 
-    // 计算连续tensor的strides
     std::vector<int64_t> strides(shape.size(), 1);
     for (int64_t i = shape.size() - 2; i >= 0; i--) {
         strides[i] = shape[i + 1] * strides[i + 1];
     }
 
-    // 调用aclCreateTensor接口创建aclTensor
     *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND,
                               shape.data(), shape.size(), *deviceAddr);
+    ACLRT(aclrtSetDevice(LOCAL_DEV));
     return 0;
 }
 
 int main() {
-    // 1. （固定写法）device/stream初始化，参考AscendCL对外接口列表
-    // 根据自己的实际device填写deviceId
-    int32_t deviceId = 0;
+    // 初始化环境
     aclrtStream stream;
-    auto ret = Init(deviceId, &stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
+    ACLRT(aclInit(nullptr));
+    ACLRT(aclrtSetDevice(LOCAL_DEV));
+    ACLRT(aclrtCreateStream(&stream));
 
-    // 2. 构造输入与输出，需要根据API的接口自定义构造
+    // 创建tensor
+    aclTensor* out;
+    aclTensor* self;
+    aclTensor* mat2;
+    void* outDeviceAddr;
+    void* selfDeviceAddr;
+    void* mat2DeviceAddr;
     std::vector<int64_t> selfShape = {MAT_M, MAT_K};
     std::vector<int64_t> mat2Shape = {MAT_K, MAT_N};
     std::vector<int64_t> outShape = {MAT_M, MAT_N};
-    void* selfDeviceAddr = nullptr;
-    void* mat2DeviceAddr = nullptr;
-    void* outDeviceAddr = nullptr;
-    aclTensor* self = nullptr;
-    aclTensor* mat2 = nullptr;
-    aclTensor* out = nullptr;
-    std::vector<float> selfHostData(MAT_M * MAT_K, 1);
-    std::vector<float> mat2HostData(MAT_K * MAT_N, 1);
-    std::vector<float> outHostData(MAT_M * MAT_N, 0);
-    // 创建self aclTensor
-    ret = CreateAclTensor(selfHostData, selfShape, &selfDeviceAddr, aclDataType::ACL_FLOAT, &self);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
-    // 创建mat2 aclTensor
-    ret = CreateAclTensor(mat2HostData, mat2Shape, &mat2DeviceAddr, aclDataType::ACL_FLOAT, &mat2);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
-    // 创建out aclTensor
-    ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    std::vector<float> outHostData(GetShapeSize(outShape), 0);
+    std::vector<float> selfHostData(GetShapeSize(selfShape), 1);
+    std::vector<float> mat2HostData(GetShapeSize(mat2Shape), 1);
+    ACLRT(CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out));
+    ACLRT(CreateAclTensor(selfHostData, selfShape, &selfDeviceAddr, aclDataType::ACL_FLOAT, &self));
+    ACLRT(CreateAclTensor(mat2HostData, mat2Shape, &mat2DeviceAddr, aclDataType::ACL_FLOAT, &mat2));
 
-    // 3. 调用CANN算子库API，需要修改为具体的Api名称
-    int8_t cubeMathType = 1;
-    uint64_t workspaceSize = 0;
+    // 获取workspace大小
+    void* workspaceAddr;
+    uint64_t workspaceSize;
     aclOpExecutor* executor;
-    // 调用aclnnMatmul第一段接口
-    ret = aclnnMatmulGetWorkspaceSize(self, mat2, out, cubeMathType, &workspaceSize, &executor);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnMatmulGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
-    // 根据第一段接口计算出的workspaceSize申请device内存
-    void* workspaceAddr = nullptr;
+    ACLRT(aclnnMatmulGetWorkspaceSize(self, mat2, out, CUBE_MATH_TYPE, &workspaceSize, &executor));
     if (workspaceSize > 0) {
-        ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
-        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
+        std::cout << "workspaceSize: " << workspaceSize << std::endl;
+        ACLRT(aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST));
     }
-    // 调用aclnnMatmul第二段接口
-    aclrtEvent start, stop;
-    ret = aclrtCreateEvent(&start);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtCreateEvent failed. ERROR: %d\n", ret); return ret);
-    ret = aclrtCreateEvent(&stop);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtCreateEvent failed. ERROR: %d\n", ret); return ret);
 
-    aclrtRecordEvent(start, stream);
-    for (int i = 0; i < TEST_ITER; i++) {
-        ret = aclnnMatmulGetWorkspaceSize(self, mat2, out, cubeMathType, &workspaceSize, &executor);
-        ret = aclnnMatmul(workspaceAddr, workspaceSize, executor, stream);
+    // 判断是否为大矩阵，确定循环次数
+    bool is_local_dev = LOCAL_DEV == REMOTE_DEV;
+    bool is_big_matmul = MAT_M >= (is_local_dev ? LOCAL_DEV_BIG_MATMUL_THRESHOLD : REMOTE_DEV_BIG_MATMUL_THRESHOLD) ||
+                         MAT_K >= (is_local_dev ? LOCAL_DEV_BIG_MATMUL_THRESHOLD : REMOTE_DEV_BIG_MATMUL_THRESHOLD) ||
+                         MAT_N >= (is_local_dev ? LOCAL_DEV_BIG_MATMUL_THRESHOLD : REMOTE_DEV_BIG_MATMUL_THRESHOLD);
+    int warmup_iter = is_big_matmul ? WARMUP_ITER_BIG_MATMUL : WARMUP_ITER_SMALL_MATMUL;
+    int test_iter = is_big_matmul ? TEST_ITER_BIG_MATMUL : TEST_ITER_SMALL_MATMUL;
+
+    // 创建事件
+    std::vector<aclrtEvent> stopEvents(test_iter);
+    std::vector<aclrtEvent> startEvents(test_iter);
+    for (int i = 0; i < test_iter; i++) {
+        ACLRT(aclrtCreateEvent(&stopEvents[i]));
+        ACLRT(aclrtCreateEvent(&startEvents[i]));
     }
-    aclrtRecordEvent(stop, stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnMatmul failed. ERROR: %d\n", ret); return ret);
-    ret = aclrtSynchronizeStream(stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
-    float time = 0;
-    aclrtEventElapsedTime(&time, start, stop);
-    float flops = MAT_M * MAT_K * MAT_N * 2 * 1e-12; // TFLOPS
-    float time_s = time * 1e-3 / TEST_ITER; // s
-    LOG_PRINT("Matmul time: %f us (%f TFLOPS)\n", time_s * 1e6, flops / time_s);
 
-    // 4. （固定写法）同步等待任务执行结束
-    ret = aclrtSynchronizeStream(stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
+    // 预热
+    for (int i = 0; i < warmup_iter; i++) {
+        ACLRT(aclnnMatmulGetWorkspaceSize(self, mat2, out, CUBE_MATH_TYPE, &workspaceSize, &executor));
+        ACLRT(aclnnMatmul(workspaceAddr, workspaceSize, executor, stream));
+    }
 
-    // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
-    auto size = GetShapeSize(outShape);
-    std::vector<float> resultData(size, 0);
-    ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), outDeviceAddr,
-                      size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
+    // 测试
+    for (int i = 0; i < test_iter; i++) {
+        ACLRT(aclnnMatmulGetWorkspaceSize(self, mat2, out, CUBE_MATH_TYPE, &workspaceSize, &executor));
+        ACLRT(aclrtRecordEvent(startEvents[i], stream));
+        ACLRT(aclnnMatmul(workspaceAddr, workspaceSize, executor, stream));
+        ACLRT(aclrtRecordEvent(stopEvents[i], stream));
+    }
 
-    // 6. 释放aclTensor和aclScalar，需要根据具体API的接口定义修改
+    // 计算时间
+    float totalTime = 0;
+    ACLRT(aclrtSynchronizeStream(stream));
+    for (int i = 0; i < test_iter; i++) {
+        float time = 0;
+        aclrtEventElapsedTime(&time, startEvents[i], stopEvents[i]);
+        totalTime += time;
+    }
+    float flops = MAT_M * MAT_K * MAT_N * 2 * 1e-12;  // TFLOPS
+    float time_s = totalTime * 1e-3 / test_iter;           // s
+
+    // 打印结果
+    // auto size = GetShapeSize(outShape);
+    // std::vector<float> resultData(size, 0);
+    // ACLRT(aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), outDeviceAddr,
+    //                   size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST));
+    // for (int64_t i = 0; i < std::min(size, 100L); i++) {
+    //     std::cout << "result[" << i << "] is: " << resultData[i] << std::endl;
+    // }
+    if (is_big_matmul) std::cout << "*** BIG MATMUL ***" << std::endl;
+    std::cout << "Matmul time: " << time_s * 1e6 << " us (" << flops / time_s << " TFLOPS)" << std::endl;
+
+    // 释放资源
+    aclDestroyTensor(out);
     aclDestroyTensor(self);
     aclDestroyTensor(mat2);
-    aclDestroyTensor(out);
-
-    // 7. 释放device资源，需要根据具体API的接口定义修改
+    aclrtFree(workspaceAddr);
+    aclrtFree(outDeviceAddr);
     aclrtFree(selfDeviceAddr);
     aclrtFree(mat2DeviceAddr);
-    aclrtFree(outDeviceAddr);
-    if (workspaceSize > 0) {
-        aclrtFree(workspaceAddr);
-    }
     aclrtDestroyStream(stream);
-    aclrtResetDevice(deviceId);
+    aclrtResetDevice(LOCAL_DEV);
+    aclrtResetDevice(REMOTE_DEV);
     aclFinalize();
     return 0;
 }
