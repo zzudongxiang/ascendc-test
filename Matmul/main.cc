@@ -70,10 +70,6 @@ int main() {
     uint64_t workspaceSize;
     aclOpExecutor* executor;
     ACLRT(aclnnMatmulGetWorkspaceSize(self, mat2, out, CUBE_MATH_TYPE, &workspaceSize, &executor));
-    if (workspaceSize > 0) {
-        std::cout << "workspaceSize: " << workspaceSize << std::endl;
-        ACLRT(aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST));
-    }
 
     // 判断是否为大矩阵，确定循环次数
     bool is_local_dev = LOCAL_DEV == REMOTE_DEV;
@@ -91,9 +87,15 @@ int main() {
         ACLRT(aclrtCreateEvent(&startEvents[i]));
     }
 
-    std::cout << "local device: " << LOCAL_DEV << ", remote device: " << REMOTE_DEV
+    // 打印参数
+    std::cout << "MAT_M: " << MAT_M << ", MAT_N: " << MAT_N << ", MAT_K: " << MAT_K
+              << ", local device: " << LOCAL_DEV << ", remote device: " << REMOTE_DEV
               << ", is_big_matmul: " << is_big_matmul << ", warmup_iter: " << warmup_iter
               << ", test_iter: " << test_iter << std::endl;
+    if (workspaceSize > 0) {
+        std::cout << "workspaceSize: " << workspaceSize << std::endl;
+        ACLRT(aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST));
+    }
 
     // 预热
     for (int i = 0; i < warmup_iter; i++) {
