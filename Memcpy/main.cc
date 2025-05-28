@@ -76,7 +76,7 @@ int main() {
     ACLCHECK(aclrtSetDevice(localDeviceId));
     ACLCHECK(aclrtCreateStream(&stream));
 
-    std::cout << "DataSize(byte),ExecTime(us)" << std::endl;
+    std::cout << "DataSize(byte),ExecTime(us),Bandwidth(GB/s)" << std::endl;
     for (uint32_t dataSize = beginDataSize; dataSize <= endDataSize; dataSize *= 2) {
         float tmpTime = 0;
         for (uint32_t i = 0; i < warmupIter; i++) {
@@ -89,7 +89,9 @@ int main() {
             run_iter(&totalExecTime, stream, dataSize);
         }
         ACLCHECK(aclrtSynchronizeStream(stream));
-        std::cout << dataSize << "," << (totalExecTime / testIter) << std::endl;
+        double time_s = ((double)totalExecTime / testIter) * 1e-6;
+        double bandwidth = ((double)dataSize / GB) / time_s;
+        std::cout << dataSize << "," << time_s << "," << bandwidth << std::endl;
     }
 
     ACLCHECK(aclrtDestroyStream(stream));

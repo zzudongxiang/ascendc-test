@@ -16,6 +16,7 @@ INC = -I$(ASCEND_DIR)/include               \
 all:
 	mkdir -p $(EXAMPLE_DIR)/bin
 	g++ $(FLAG) -o $(EXAMPLE_DIR)/bin/main ${EXAMPLE_DIR}/main.cc ${INC} $(LIBS)
+	g++ $(FLAG) -o $(EXAMPLE_DIR)/bin/die2die ${EXAMPLE_DIR}/die2die.cc ${INC} $(LIBS)
 
 .PHONY: clean
 clean:
