@@ -63,6 +63,27 @@ int main() {
     ACLRT(CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out));
     ACLRT(CreateAclTensor(selfHostData, selfShape, &selfDeviceAddr, aclDataType::ACL_FLOAT, &self));
     ACLRT(CreateAclTensor(mat2HostData, mat2Shape, &mat2DeviceAddr, aclDataType::ACL_FLOAT, &mat2));
+
+    // 模拟跨节点拷贝
+    void *tmp_1_local;
+    void *tmp_2_local;
+    void *tmp_3_local;
+    void *tmp_1_remote;
+    void *tmp_2_remote;
+    void *tmp_3_remote;
+    auto size_self = GetShapeSize(selfShape) * sizeof(aclDataType::ACL_FLOAT);
+    auto size_mat = GetShapeSize(mat2Shape) * sizeof(aclDataType::ACL_FLOAT);
+    auto size_out = GetShapeSize(outShape) * sizeof(aclDataType::ACL_FLOAT);
+    ACLRT(aclrtSetDevice(MEMCPY_REMOTE_DEV));
+    ACLRT(aclrtMalloc(&tmp_1_remote, size_self, ACL_MEM_MALLOC_HUGE_FIRST));
+    ACLRT(aclrtMalloc(&tmp_2_remote, size_mat, ACL_MEM_MALLOC_HUGE_FIRST));
+    ACLRT(aclrtMalloc(&tmp_3_remote, size_out, ACL_MEM_MALLOC_HUGE_FIRST));
+    ACLRT(aclrtSetDevice(LOCAL_DEV));
+    ACLRT(aclrtMalloc(&tmp_1_local, size_self, ACL_MEM_MALLOC_HUGE_FIRST));
+    ACLRT(aclrtMalloc(&tmp_2_local, size_mat, ACL_MEM_MALLOC_HUGE_FIRST));
+    ACLRT(aclrtMalloc(&tmp_3_local, size_out, ACL_MEM_MALLOC_HUGE_FIRST));
+
+    // 产生垃圾数据，避免cache命中
     ACLRT(aclrtMalloc(&l2_cache_addr, DATA_COPY_SIZE * DATA_COPY_REPEAT_COUNT, ACL_MEM_MALLOC_HUGE_FIRST));
 
     // 获取workspace大小
@@ -109,6 +130,11 @@ int main() {
         clear_l2_cache(stream, l2_cache_addr, DATA_COPY_SIZE);
         ACLRT(aclrtRecordEvent(startEvents[i], stream));
         ACLRT(aclnnMatmul(workspaceAddr, workspaceSize, executor, stream));
+#if MEMCPY_CALL && LOCAL_DEV == REMOTE_DEV
+        ACLRT(aclrtMemcpyAsync(tmp_1_local, size_self, tmp_1_remote, size_self, ACL_MEMCPY_DEVICE_TO_DEVICE, stream));
+        ACLRT(aclrtMemcpyAsync(tmp_2_local, size_mat, tmp_2_remote, size_mat, ACL_MEMCPY_DEVICE_TO_DEVICE, stream));
+        ACLRT(aclrtMemcpyAsync(tmp_3_remote, size_out, tmp_3_local, size_out, ACL_MEMCPY_DEVICE_TO_DEVICE, stream));
+#endif
         ACLRT(aclrtRecordEvent(stopEvents[i], stream));
     }
 

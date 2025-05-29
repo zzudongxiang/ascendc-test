@@ -12,6 +12,10 @@
         }                                                                                                               \
     } while (0);
 
+// 是否使用显示的Memcpy调用, 需要确保LOCAL_DEV == REMOTE_DEV
+#define MEMCPY_CALL 0
+#define MEMCPY_REMOTE_DEV 1
+
 // 16 / 32 / 64 / 128 / 256 / 512 / 1024 / 2048 / 4096 / 8192 / 16384 / 32768 / 65536 / 131072
 #define MAT_M 1024UL
 #define MAT_N 1024UL
