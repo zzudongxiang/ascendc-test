@@ -1,8 +1,8 @@
 #pragma once
 
-#define KB 1024ULL
-#define MB 1024ULL * KB
-#define GB 1024ULL * MB
+#define KB (1024ULL)
+#define MB (1024ULL * KB)
+#define GB (1024ULL * MB)
 
 #define ACLRT(ACL_RET)                                                                                               \
     do {                                                                                                             \
@@ -15,7 +15,7 @@
 #define BLOCK_DIM           16
 
 #define DATA_SIZE_BEGIN     32
-#define DATA_SIZE_END       192ULL * MB
+#define DATA_SIZE_END       64ULL * KB
 #define WARMUP_ITER         5
 #define TEST_ITER           20
 #define REPEAT_COUNT        50000ULL

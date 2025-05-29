@@ -87,8 +87,17 @@ aclError main(int argc, char const *argv[]) {
     ACLRT(aclrtSetDevice(LOCAL_DEV));
     ACLRT(aclrtCreateStream(&stream));
 
+    // 如果是跨节点设备，需要单独使能
+    int32_t canAccessPeer = 0;
+    ACLRT(aclrtDeviceCanAccessPeer(&canAccessPeer, LOCAL_DEV, REMOTE_DEV));
+    ACLRT(aclrtSetDevice(REMOTE_DEV));
+    ACLRT(aclrtDeviceEnablePeerAccess(LOCAL_DEV, 0));
+    ACLRT(aclrtSetDevice(LOCAL_DEV));
+    ACLRT(aclrtDeviceEnablePeerAccess(REMOTE_DEV, 0));
+    ACLRT(aclrtDeviceCanAccessPeer(&canAccessPeer, LOCAL_DEV, REMOTE_DEV));
+
     // 测试的主循环
-    std::cout << "DataSize(byte),ExecTime(ns)" << std::endl;
+    std::cout << "DataSize(byte),ExecTime(ns),Bandwidth(GB/s)" << std::endl;
     for (uint32_t dataSize = DATA_SIZE_BEGIN; dataSize <= DATA_SIZE_END; dataSize *= 2) {
         float tmpTime = 0;
         for (uint32_t iter = 0; iter < WARMUP_ITER; iter++) {
@@ -101,7 +110,9 @@ aclError main(int argc, char const *argv[]) {
             ACLRT(run_iter(&totalExecTime, BLOCK_DIM, stream, dataSize));
         }
         ACLRT(aclrtSynchronizeStream(stream));
-        std::cout << dataSize << "," << (totalExecTime / TEST_ITER / REPEAT_COUNT) << std::endl;
+        double time_us = (double)totalExecTime / TEST_ITER / REPEAT_COUNT;
+        double datasize_gb = (double)dataSize / GB;
+        std::cout << dataSize << "," << time_us << "," << datasize_gb / (time_us * 1e-9) * BLOCK_DIM << std::endl;
     }
 
     // 销毁资源

@@ -1,4 +1,5 @@
 #!/bin/bash
+export ASCEND_GLOBAL_LOG_LEVEL=0
 export ASCEND_SLOG_PRINT_TO_STDOUT=0
 
 CURRENT_DIR=$(
@@ -52,4 +53,4 @@ cmake --build build -j
 cmake --install build
 
 mkdir -p log
-./build/main 0 1 0 | tee log/data_copy.log
+./build/main 0 2 0 | tee log/data_copy.log

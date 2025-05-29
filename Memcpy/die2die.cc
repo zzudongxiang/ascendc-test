@@ -22,8 +22,8 @@
 int main(int argc, char *argv[])
 {
     uint64_t data_size = (uint64_t)30 * GB / sizeof(float);
-    uint32_t src_device_id = 0;  // 源设备设为NPU 0
-    uint32_t dst_device_id = 1;  // 目标设备设为NPU 1
+    int32_t src_device_id = 0;  // 源设备设为NPU 0
+    int32_t dst_device_id = 2;  // 目标设备设为NPU 1
     uint64_t n_loop = 100;
 
     float *srcBuff;
@@ -43,6 +43,11 @@ int main(int argc, char *argv[])
 
     // 回到源设备进行拷贝操作
     ACLCHECK(aclrtSetDevice(src_device_id));
+
+    ACLCHECK(aclrtSetDevice(dst_device_id));
+    ACLCHECK(aclrtDeviceEnablePeerAccess(src_device_id, 0));
+    ACLCHECK(aclrtSetDevice(src_device_id));
+    ACLCHECK(aclrtDeviceEnablePeerAccess(dst_device_id, 0));
 
     auto start_time = std::chrono::high_resolution_clock::now();
 
