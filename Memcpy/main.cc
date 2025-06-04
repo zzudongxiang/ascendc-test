@@ -51,6 +51,12 @@ int run_iter(float *execTime, void *stream, uint32_t dataSize) {
         return -1;
     }
 
+    // 启动peer access
+    ACLCHECK(aclrtSetDevice(localDeviceId));
+    ACLCHECK(aclrtDeviceEnablePeerAccess(remoteDeviceId, 0));
+    ACLCHECK(aclrtSetDevice(remoteDeviceId));
+    ACLCHECK(aclrtDeviceEnablePeerAccess(localDeviceId, 0));
+
     // 开始复制数据
     ACLCHECK(aclrtSetDevice(localDeviceId));
     ACLCHECK(aclrtRecordEvent(startEvent, stream));

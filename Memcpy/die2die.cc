@@ -44,6 +44,7 @@ int main(int argc, char *argv[])
     // 回到源设备进行拷贝操作
     ACLCHECK(aclrtSetDevice(src_device_id));
 
+    // 启动peer access
     ACLCHECK(aclrtSetDevice(dst_device_id));
     ACLCHECK(aclrtDeviceEnablePeerAccess(src_device_id, 0));
     ACLCHECK(aclrtSetDevice(src_device_id));
