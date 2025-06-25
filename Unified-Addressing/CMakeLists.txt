@@ -35,13 +35,26 @@ endif()
 
 include(${ASCENDC_CMAKE_DIR}/ascendc.cmake)
 
+# Find MPI package
+find_package(MPI REQUIRED)
+
 # ascendc_library use to add kernel file to generate ascendc library
 ascendc_library(kernels STATIC
     data_copy_kernel.cc
 )
 
+# Build regular version
 add_executable(main main.cc)
+target_link_libraries(main PRIVATE kernels)
 
-target_link_libraries(main PRIVATE
+# Build MPI version
+add_executable(main_mpi main_mpi.cc)
+target_link_libraries(main_mpi PRIVATE 
     kernels
+    MPI::MPI_CXX
+)
+
+# Install targets
+install(TARGETS main main_mpi
+    RUNTIME DESTINATION bin
 )
