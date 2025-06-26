@@ -60,12 +60,13 @@ int main(int argc, char *argv[]) {
 
     uint32_t local_dev = atoi(argv[1]);
     uint32_t remote_dev = atoi(argv[2]);
-    uint64_t data_size = (uint64_t)10 * GB / sizeof(float);  // 默认测试1GB数据
+    uint64_t data_size = 10 * GB;  // 默认测试10GB数据
     uint64_t n_loop = 100;  // 默认循环100次
 
-    float *srcBuff = nullptr;
-    float *dstBuff = nullptr;
+    void *srcBuff = nullptr;
+    void *dstBuff = nullptr;
     aclrtStream stream;
+    aclrtEvent startEvent, stopEvent;
     MemPointerInfo remoteMemInfo = {0, 0};
 
     // 初始化ACL
@@ -75,11 +76,12 @@ int main(int argc, char *argv[]) {
         // remote进程负责申请目标内存
         ACLCHECK(aclrtSetDevice(remote_dev));
         ACLCHECK(aclrtCreateStream(&stream));
-        ACLCHECK(aclrtMalloc((void **)&dstBuff, data_size * sizeof(float), ACL_MEM_MALLOC_HUGE_FIRST));
-        
+        ACLCHECK(aclrtMalloc(&dstBuff, data_size, ACL_MEM_MALLOC_HUGE_FIRST));
+        ACLCHECK(aclrtMemset(dstBuff, data_size, 0, data_size));
+
         // 将目标内存指针信息打包
         remoteMemInfo.addr = reinterpret_cast<uint64_t>(dstBuff);
-        remoteMemInfo.size = data_size * sizeof(float);
+        remoteMemInfo.size = data_size;
         
         // 发送内存指针信息给主进程
         MPI_Send(&remoteMemInfo, sizeof(MemPointerInfo), MPI_BYTE, 0, 0, MPI_COMM_WORLD);
@@ -90,37 +92,41 @@ int main(int argc, char *argv[]) {
         // 主进程设置设备并分配源内存
         ACLCHECK(aclrtSetDevice(local_dev));
         ACLCHECK(aclrtCreateStream(&stream));
+        ACLCHECK(aclrtCreateEvent(&startEvent));
+        ACLCHECK(aclrtCreateEvent(&stopEvent));
 
-        ACLCHECK(aclrtMalloc((void **)&srcBuff, data_size * sizeof(float), ACL_MEM_MALLOC_HUGE_FIRST));
+        ACLCHECK(aclrtMalloc(&srcBuff, data_size, ACL_MEM_MALLOC_HUGE_FIRST));
 
         // 接收remote内存指针信息
         MPI_Recv(&remoteMemInfo, sizeof(MemPointerInfo), MPI_BYTE, 1, 0, MPI_COMM_WORLD, MPI_STATUS_IGNORE);
-        dstBuff = reinterpret_cast<float*>(remoteMemInfo.addr);
+        dstBuff = reinterpret_cast<void*>(remoteMemInfo.addr);
 
         // 启用Peer Access
         // ACLCHECK(aclrtDeviceEnablePeerAccess(remote_dev, 0));
 
-        // 开始性能测试
-        auto start_time = std::chrono::high_resolution_clock::now();
+        float totalTime = 0;  // 总时间(ms)
 
+        // 开始性能测试
+        ACLCHECK(aclrtRecordEvent(startEvent, stream));
         for (uint64_t i = 0; i < n_loop; i++) {
             ACLCHECK(aclrtMemcpyAsync(dstBuff, remoteMemInfo.size, srcBuff, remoteMemInfo.size, 
-                                    ACL_MEMCPY_DEVICE_TO_DEVICE, stream));
+                                ACL_MEMCPY_DEVICE_TO_DEVICE, stream));
         }
-
+        ACLCHECK(aclrtRecordEvent(stopEvent, stream));
         ACLCHECK(aclrtSynchronizeStream(stream));
+        ACLCHECK(aclrtEventElapsedTime(&totalTime, startEvent, stopEvent));
 
-        auto end_time = std::chrono::high_resolution_clock::now();
-        auto duration_ms = std::chrono::duration_cast<std::chrono::milliseconds>(end_time - start_time).count();
-        double total_seconds = duration_ms / 1000.0;
-
+        double avg_time_ms = totalTime / n_loop;
         double data_size_GB = static_cast<double>(remoteMemInfo.size) / GB;
-        double total_data_transferred_GB = data_size_GB * n_loop;
-        double bandwidth_GBps = total_data_transferred_GB / total_seconds;
+        double bandwidth_GBps = data_size_GB / (avg_time_ms * 1e-3);  // ms转换为s
 
-        std::cout << "data_size: " << data_size_GB << " GB" << std::endl;
-        std::cout << "Total copy time: " << duration_ms << " ms" << std::endl;
+        std::cout << "Data size: " << data_size_GB << " GB" << std::endl;
+        std::cout << "Average copy time: " << avg_time_ms << " ms" << std::endl;
         std::cout << "Performance: " << bandwidth_GBps << " GB/s" << std::endl;
+
+        // 销毁事件
+        ACLCHECK(aclrtDestroyEvent(startEvent));
+        ACLCHECK(aclrtDestroyEvent(stopEvent));
     }
 
     // 同步所有进程
